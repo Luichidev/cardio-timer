@@ -1,0 +1,470 @@
+---
+import Base from "../layouts/Base.astro"
+---
+
+<Base title="CardioTimer — Rutina">
+  <main class="play" id="play">
+    <!-- Top HUD -->
+    <div class="hud">
+      <a class="btn btn-ghost hud-btn" href="/admin">✕ Salir</a>
+      <div class="hud-progress mono" id="hud-progress"></div>
+      <button class="btn btn-ghost hud-btn" id="music-toggle" hidden>♪ Música</button>
+    </div>
+
+    <!-- Main timer area (half+ screen) -->
+    <div class="stage">
+      <div class="phase-label mono" id="phase-label">Preparado</div>
+      <div class="count mono" id="count">--</div>
+      <div class="ex-name" id="ex-name"></div>
+      <div class="next mono" id="next"></div>
+    </div>
+
+    <!-- Controls -->
+    <div class="controls" id="controls">
+      <button class="btn btn-ghost ctrl" id="prev">⏮ Anterior</button>
+      <button class="btn btn-accent ctrl big" id="playpause">▶ Play</button>
+      <button class="btn btn-ghost ctrl" id="next-btn">Siguiente ⏭</button>
+    </div>
+
+    <!-- Empty state -->
+    <div class="empty-state" id="empty-state" hidden>
+      <h1>No hay ejercicios</h1>
+      <p>Crea tu rutina en el panel de administración.</p>
+      <a class="btn btn-accent" href="/admin">Ir al panel</a>
+    </div>
+
+    <!-- Finished -->
+    <div class="finished" id="finished" hidden>
+      <div class="finished-mark">✓</div>
+      <h1>¡Rutina completada!</h1>
+      <p id="finished-summary"></p>
+      <div class="finished-actions">
+        <button class="btn btn-accent" id="restart">↻ Repetir</button>
+        <a class="btn btn-ghost" href="/admin">Volver al panel</a>
+      </div>
+    </div>
+
+    <!-- Music player mount -->
+    <div class="music-mount" id="music-mount" hidden></div>
+  </main>
+</Base>
+
+<style>
+  .play {
+    min-height: 100vh;
+    display: flex;
+    flex-direction: column;
+    position: relative;
+    overflow: hidden;
+  }
+  .hud {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 16px 20px;
+    gap: 10px;
+    position: relative;
+    z-index: 5;
+  }
+  .hud-btn {
+    padding: 8px 14px;
+    font-size: 14px;
+  }
+  .hud-progress {
+    color: var(--muted);
+    font-size: 13px;
+    letter-spacing: 0.1em;
+  }
+  .stage {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 10px;
+    padding: 20px;
+    text-align: center;
+    transition: background 0.4s ease;
+  }
+  .phase-label {
+    font-size: clamp(14px, 3vw, 22px);
+    letter-spacing: 0.24em;
+    text-transform: uppercase;
+    color: var(--muted);
+  }
+  .count {
+    /* takes roughly half the screen */
+    font-size: min(45vh, 40vw);
+    font-weight: 700;
+    line-height: 0.9;
+    color: var(--accent);
+    font-variant-numeric: tabular-nums;
+    transition: color 0.3s ease, transform 0.15s ease;
+  }
+  .count.tick {
+    transform: scale(1.06);
+  }
+  .ex-name {
+    font-size: clamp(22px, 5vw, 44px);
+    font-weight: 800;
+    letter-spacing: -0.02em;
+  }
+  .next {
+    color: var(--muted);
+    font-size: 14px;
+    min-height: 20px;
+  }
+
+  /* Phase color states */
+  .stage.work .count {
+    color: var(--accent);
+  }
+  .stage.rest .count {
+    color: var(--rest);
+  }
+  .stage.start .count {
+    color: var(--text);
+  }
+  .stage.rest {
+    background: radial-gradient(70% 60% at 50% 45%, rgba(255, 107, 53, 0.1), transparent 70%);
+  }
+  .stage.work {
+    background: radial-gradient(70% 60% at 50% 45%, rgba(198, 246, 34, 0.08), transparent 70%);
+  }
+
+  .controls {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 12px;
+    padding: 20px 20px 40px;
+    flex-wrap: wrap;
+  }
+  .ctrl {
+    min-width: 120px;
+  }
+  .ctrl.big {
+    min-width: 180px;
+    font-size: 17px;
+    padding: 14px 24px;
+  }
+
+  .empty-state,
+  .finished {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 12px;
+    text-align: center;
+    padding: 24px;
+    background: var(--bg);
+    z-index: 8;
+  }
+  .empty-state h1,
+  .finished h1 {
+    font-size: clamp(28px, 6vw, 48px);
+    font-weight: 800;
+  }
+  .empty-state p,
+  .finished p {
+    color: var(--muted);
+    max-width: 420px;
+  }
+  .finished-mark {
+    width: 96px;
+    height: 96px;
+    border-radius: 50%;
+    background: var(--accent);
+    color: #0e0f12;
+    display: grid;
+    place-items: center;
+    font-size: 52px;
+    font-weight: 800;
+    margin-bottom: 8px;
+  }
+  .finished-actions {
+    display: flex;
+    gap: 12px;
+    margin-top: 12px;
+    flex-wrap: wrap;
+    justify-content: center;
+  }
+
+  .music-mount {
+    position: fixed;
+    bottom: 16px;
+    left: 50%;
+    transform: translateX(-50%);
+    width: min(420px, 92vw);
+    z-index: 6;
+  }
+  .music-mount iframe {
+    width: 100%;
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    display: block;
+  }
+  .music-mount.spotify iframe {
+    height: 80px;
+  }
+  .music-mount.youtube iframe {
+    height: 0;
+  }
+</style>
+
+<script>
+  import { getExercises, parseMusic, fmt } from "../scripts/store.js"
+
+  type Phase = "start" | "work" | "rest"
+  interface Segment {
+    phase: Phase
+    seconds: number
+    exIndex: number
+    exName: string
+  }
+
+  const exercises = getExercises()
+
+  const stage = document.getElementById("stage") as HTMLElement
+  const stageEl = document.querySelector(".stage") as HTMLElement
+  const countEl = document.getElementById("count") as HTMLElement
+  const phaseLabel = document.getElementById("phase-label") as HTMLElement
+  const exNameEl = document.getElementById("ex-name") as HTMLElement
+  const nextEl = document.getElementById("next") as HTMLElement
+  const hudProgress = document.getElementById("hud-progress") as HTMLElement
+  const playpause = document.getElementById("playpause") as HTMLButtonElement
+  const prevBtn = document.getElementById("prev") as HTMLButtonElement
+  const nextBtn = document.getElementById("next-btn") as HTMLButtonElement
+  const controls = document.getElementById("controls") as HTMLElement
+  const emptyState = document.getElementById("empty-state") as HTMLElement
+  const finished = document.getElementById("finished") as HTMLElement
+  const finishedSummary = document.getElementById("finished-summary") as HTMLElement
+  const restartBtn = document.getElementById("restart") as HTMLButtonElement
+  const musicToggle = document.getElementById("music-toggle") as HTMLButtonElement
+  const musicMount = document.getElementById("music-mount") as HTMLElement
+
+  // Build a flat list of segments from all exercises.
+  function buildSegments(): Segment[] {
+    const segs: Segment[] = []
+    exercises.forEach((ex, i) => {
+      if (Number(ex.timeStart) > 0) {
+        segs.push({ phase: "start", seconds: Number(ex.timeStart), exIndex: i, exName: ex.title })
+      }
+      segs.push({ phase: "work", seconds: Number(ex.time), exIndex: i, exName: ex.title })
+      if (Number(ex.timeRest) > 0) {
+        segs.push({ phase: "rest", seconds: Number(ex.timeRest), exIndex: i, exName: ex.title })
+      }
+    })
+    return segs
+  }
+
+  const segments = buildSegments()
+
+  if (exercises.length === 0) {
+    emptyState.hidden = false
+    controls.hidden = true
+    document.querySelector(".stage")!.setAttribute("hidden", "true")
+  }
+
+  // --- Beep using WebAudio (no assets needed) ---
+  let audioCtx: AudioContext | null = null
+  function beep(freq: number, dur: number, vol = 0.15) {
+    try {
+      if (!audioCtx) audioCtx = new (window.AudioContext || (window as any).webkitAudioContext)()
+      const osc = audioCtx.createOscillator()
+      const gain = audioCtx.createGain()
+      osc.frequency.value = freq
+      osc.type = "sine"
+      gain.gain.value = vol
+      osc.connect(gain)
+      gain.connect(audioCtx.destination)
+      osc.start()
+      gain.gain.exponentialRampToValueAtTime(0.0001, audioCtx.currentTime + dur)
+      osc.stop(audioCtx.currentTime + dur)
+    } catch {}
+  }
+
+  // --- State machine ---
+  let segIndex = 0
+  let remaining = segments.length ? segments[0].seconds : 0
+  let running = false
+  let ticker: number | null = null
+
+  function phaseText(p: Phase, name: string) {
+    if (p === "start") return "Empezamos en"
+    if (p === "work") return name
+    return "Descanso"
+  }
+
+  function currentExerciseNumber(exIndex: number) {
+    return `Ejercicio ${exIndex + 1} / ${exercises.length}`
+  }
+
+  function render() {
+    if (segIndex >= segments.length) return
+    const seg = segments[segIndex]
+    stageEl.classList.remove("start", "work", "rest")
+    stageEl.classList.add(seg.phase)
+    phaseLabel.textContent = phaseText(seg.phase, seg.exName)
+    countEl.textContent = String(remaining)
+    exNameEl.textContent = seg.phase === "work" ? "" : seg.exName
+    hudProgress.textContent = currentExerciseNumber(seg.exIndex)
+
+    // Preview of what's next
+    const nextSeg = segments[segIndex + 1]
+    if (nextSeg) {
+      const label =
+        nextSeg.phase === "work"
+          ? `Siguiente: ${nextSeg.exName} (${fmt(nextSeg.seconds)})`
+          : nextSeg.phase === "rest"
+            ? `Luego: descanso ${fmt(nextSeg.seconds)}`
+            : `Siguiente: ${nextSeg.exName}`
+      nextEl.textContent = label
+    } else {
+      nextEl.textContent = "Último tramo"
+    }
+
+    // tick animation
+    countEl.classList.add("tick")
+    setTimeout(() => countEl.classList.remove("tick"), 130)
+  }
+
+  function tick() {
+    remaining -= 1
+    const seg = segments[segIndex]
+
+    if (remaining <= 3 && remaining >= 1) {
+      beep(seg.phase === "rest" ? 520 : 700, 0.12)
+    }
+
+    if (remaining <= 0) {
+      // advance segment
+      segIndex += 1
+      if (segIndex >= segments.length) {
+        finish()
+        return
+      }
+      const newSeg = segments[segIndex]
+      remaining = newSeg.seconds
+      // transition beep
+      beep(newSeg.phase === "work" ? 900 : 440, 0.22, 0.2)
+      render()
+      return
+    }
+    render()
+  }
+
+  function start() {
+    if (segments.length === 0) return
+    running = true
+    playpause.textContent = "⏸ Pausa"
+    if (audioCtx && audioCtx.state === "suspended") audioCtx.resume()
+    // initial beep
+    beep(600, 0.15)
+    render()
+    ticker = window.setInterval(tick, 1000)
+  }
+
+  function pause() {
+    running = false
+    playpause.textContent = "▶ Reanudar"
+    if (ticker) {
+      clearInterval(ticker)
+      ticker = null
+    }
+  }
+
+  function toggle() {
+    if (running) pause()
+    else start()
+  }
+
+  function jumpTo(index: number) {
+    if (index < 0 || index >= segments.length) return
+    segIndex = index
+    remaining = segments[index].seconds
+    render()
+  }
+
+  // Prev / Next jump to previous/next exercise's first segment
+  function firstSegOfExercise(exIndex: number) {
+    return segments.findIndex((s) => s.exIndex === exIndex)
+  }
+
+  prevBtn.addEventListener("click", () => {
+    const cur = segments[segIndex]?.exIndex ?? 0
+    const target = Math.max(0, cur - 1)
+    jumpTo(firstSegOfExercise(target))
+  })
+  nextBtn.addEventListener("click", () => {
+    const cur = segments[segIndex]?.exIndex ?? 0
+    const target = Math.min(exercises.length - 1, cur + 1)
+    const idx = firstSegOfExercise(target)
+    if (target === cur) {
+      // already last exercise -> finish
+      finish()
+    } else {
+      jumpTo(idx)
+    }
+  })
+
+  playpause.addEventListener("click", toggle)
+
+  function finish() {
+    running = false
+    if (ticker) {
+      clearInterval(ticker)
+      ticker = null
+    }
+    beep(880, 0.4, 0.25)
+    finished.hidden = false
+    const totalWork = exercises.reduce((a, e) => a + Number(e.time), 0)
+    finishedSummary.textContent = `${exercises.length} ejercicios · ${fmt(totalWork)} de trabajo`
+  }
+
+  restartBtn.addEventListener("click", () => {
+    finished.hidden = true
+    segIndex = 0
+    remaining = segments[0].seconds
+    render()
+    start()
+  })
+
+  // --- Music: use the first exercise that has a valid track ---
+  const musicSource = exercises.map((e) => parseMusic(e.music)).find(Boolean)
+  let musicVisible = false
+  if (musicSource) {
+    musicToggle.hidden = false
+    musicToggle.addEventListener("click", () => {
+      musicVisible = !musicVisible
+      if (musicVisible) {
+        musicMount.hidden = false
+        musicMount.className = `music-mount ${musicSource.type}`
+        const allow =
+          musicSource.type === "youtube"
+            ? "autoplay; encrypted-media"
+            : "autoplay; clipboard-write; encrypted-media; picture-in-picture"
+        musicMount.innerHTML = `<iframe src="${musicSource.embed}" allow="${allow}" loading="lazy" allowfullscreen title="Música"></iframe>`
+        musicToggle.textContent = "♪ Ocultar"
+      } else {
+        musicMount.hidden = true
+        musicMount.innerHTML = ""
+        musicToggle.textContent = "♪ Música"
+      }
+    })
+  }
+
+  // init render
+  if (segments.length) render()
+
+  // keyboard: space to toggle
+  window.addEventListener("keydown", (e) => {
+    if (e.code === "Space") {
+      e.preventDefault()
+      toggle()
+    }
+  })
+</script>

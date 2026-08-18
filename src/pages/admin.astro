@@ -1,0 +1,519 @@
+---
+import Base from '../layouts/Base.astro'
+---
+
+<Base title='CardioTimer — Panel'>
+	<header class='topbar'>
+		<div class='container topbar-inner'>
+			<div class='brand'>
+				<span class='pulse'></span>
+				<span class='brand-name mono'>CARDIO<span class='brand-accent'>TIMER</span></span>
+			</div>
+			<div class='topbar-actions'>
+				<a class='btn btn-accent' id='start-all' href='/play'>▶ Empezar rutina</a>
+				<button class='btn btn-ghost' id='logout'>Salir</button>
+			</div>
+		</div>
+	</header>
+
+	<main class='container main'>
+		<div class='grid'>
+			<!-- Form column -->
+			<section>
+				<div class='card'>
+					<h2 id='form-title'>Nuevo ejercicio</h2>
+					<p class='sub'>Configura los tiempos en segundos.</p>
+					<form id='ex-form'>
+						<input type='hidden' id='ex-id' />
+						<div class='field'>
+							<label for='title'>Nombre del ejercicio</label>
+							<input class='input' id='title' placeholder='Sentadillas' required />
+						</div>
+						<div class='row3'>
+							<div class='field'>
+								<label for='timeStart'>Empezar en (s)</label>
+								<input class='input' id='timeStart' type='number' min='0' value='6' required />
+							</div>
+							<div class='field'>
+								<label for='time'>Ejercicio (s)</label>
+								<input class='input' id='time' type='number' min='1' value='60' required />
+							</div>
+							<div class='field'>
+								<label for='timeRest'>Descanso (s)</label>
+								<input class='input' id='timeRest' type='number' min='0' value='15' required />
+							</div>
+						</div>
+						<div class='field'>
+							<label for='music'>Música (enlace YouTube o Spotify) — opcional</label>
+							<input class='input' id='music' placeholder='https://youtu.be/... o https://open.spotify.com/track/...' />
+							<span class='tiny mono' id='music-status'></span>
+						</div>
+						<div class='form-actions'>
+							<button class='btn btn-accent' type='submit' id='submit-btn'>Añadir ejercicio</button>
+							<button class='btn btn-ghost' type='button' id='cancel-btn' hidden>Cancelar</button>
+						</div>
+					</form>
+				</div>
+
+				<!-- Live preview -->
+				<div class='card preview-card'>
+					<div class='preview-head'>
+						<h2>Vista previa</h2>
+						<span class='badge' id='preview-phase'>EMPEZAMOS</span>
+					</div>
+					<p class='sub'>Así se verá la pantalla de ejercicio.</p>
+					<div class='preview-screen' id='preview-screen'>
+						<div class='preview-label mono' id='preview-label'>Empezamos en</div>
+						<div class='preview-count mono' id='preview-count'>6</div>
+						<div class='preview-name' id='preview-name'>Sentadillas</div>
+					</div>
+					<div class='preview-controls'>
+						<button class='btn btn-ghost tiny-btn' data-phase='start'>Empezar</button>
+						<button class='btn btn-ghost tiny-btn' data-phase='work'>Ejercicio</button>
+						<button class='btn btn-ghost tiny-btn' data-phase='rest'>Descanso</button>
+					</div>
+				</div>
+			</section>
+
+			<!-- List column -->
+			<section>
+				<div class='list-head'>
+					<h2>Tu rutina</h2>
+					<span class='badge' id='count-badge'>0 ejercicios</span>
+				</div>
+				<div id='empty' class='card empty' hidden>
+					<p>Aún no tienes ejercicios. Crea el primero con el formulario.</p>
+				</div>
+				<ul id='ex-list' class='ex-list'></ul>
+				<p class='tiny mono total' id='total-time'></p>
+			</section>
+		</div>
+	</main>
+</Base>
+
+<style>
+	.topbar {
+		border-bottom: 1px solid var(--border);
+		position: sticky;
+		top: 0;
+		background: rgba(14, 15, 18, 0.85);
+		backdrop-filter: blur(8px);
+		z-index: 10;
+	}
+	.topbar-inner {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		height: 64px;
+	}
+	.brand {
+		display: flex;
+		align-items: center;
+		gap: 10px;
+	}
+	.pulse {
+		width: 11px;
+		height: 11px;
+		border-radius: 50%;
+		background: var(--accent);
+	}
+	.brand-name {
+		font-weight: 700;
+		letter-spacing: 0.08em;
+		font-size: 14px;
+	}
+	.brand-accent {
+		color: var(--accent);
+	}
+	.topbar-actions {
+		display: flex;
+		gap: 10px;
+	}
+	.main {
+		padding: 28px 20px 80px;
+	}
+	.grid {
+		display: grid;
+		grid-template-columns: 1fr;
+		gap: 20px;
+	}
+	@media (min-width: 900px) {
+		.grid {
+			grid-template-columns: 420px 1fr;
+			align-items: start;
+		}
+	}
+	h2 {
+		font-size: 18px;
+		font-weight: 700;
+	}
+	.sub {
+		color: var(--muted);
+		font-size: 14px;
+		margin: 4px 0 16px;
+	}
+	form {
+		display: flex;
+		flex-direction: column;
+		gap: 14px;
+	}
+	.row3 {
+		display: grid;
+		grid-template-columns: repeat(3, 1fr);
+		gap: 10px;
+	}
+	.form-actions {
+		display: flex;
+		gap: 10px;
+		margin-top: 4px;
+	}
+	.tiny {
+		font-size: 12px;
+		color: var(--muted);
+	}
+	.preview-card {
+		margin-top: 20px;
+	}
+	.preview-head {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+	}
+	.preview-screen {
+		background: var(--bg);
+		border: 1px solid var(--border);
+		border-radius: 12px;
+		aspect-ratio: 16 / 10;
+		display: flex;
+		flex-direction: column;
+		align-items: center;
+		justify-content: center;
+		gap: 4px;
+		overflow: hidden;
+		transition: background 0.3s ease;
+	}
+	.preview-label {
+		font-size: 13px;
+		letter-spacing: 0.14em;
+		text-transform: uppercase;
+		color: var(--muted);
+	}
+	.preview-count {
+		font-size: clamp(64px, 18vw, 120px);
+		font-weight: 700;
+		line-height: 1;
+		color: var(--accent);
+	}
+	.preview-name {
+		font-size: 15px;
+		font-weight: 600;
+		color: var(--text);
+	}
+	.preview-screen.rest .preview-count {
+		color: var(--rest);
+	}
+	.preview-controls {
+		display: flex;
+		gap: 8px;
+		margin-top: 14px;
+	}
+	.tiny-btn {
+		padding: 8px 12px;
+		font-size: 13px;
+		flex: 1;
+	}
+	.tiny-btn.active {
+		border-color: var(--accent);
+		color: var(--accent);
+	}
+	.list-head {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		margin-bottom: 14px;
+	}
+	.empty {
+		color: var(--muted);
+		text-align: center;
+	}
+	:global(.ex-list) {
+		list-style: none;
+		display: flex;
+		flex-direction: column;
+		gap: 10px;
+	}
+	:global(.ex-item) {
+		display: flex;
+		align-items: center;
+		gap: 14px;
+		background: var(--surface);
+		border: 1px solid var(--border);
+		border-radius: 12px;
+		padding: 14px 16px;
+	}
+	:global(.ex-order) {
+		font-family: var(--font-mono);
+		font-weight: 700;
+		color: var(--accent);
+		width: 24px;
+		text-align: center;
+		flex-shrink: 0;
+	}
+	:global(.ex-body) {
+		flex: 1;
+		min-width: 0;
+	}
+	:global(.ex-name) {
+		font-weight: 700;
+		font-size: 16px;
+	}
+	:global(.ex-meta) {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 6px;
+		margin-top: 6px;
+	}
+	:global(.chip) {
+		font-family: var(--font-mono);
+		font-size: 11px;
+		padding: 3px 8px;
+		border-radius: 6px;
+		background: var(--surface-2);
+		border: 1px solid var(--border);
+		color: var(--muted);
+	}
+	:global(.chip.work) {
+		color: var(--accent);
+	}
+	:global(.chip.rest) {
+		color: var(--rest);
+	}
+	:global(.ex-actions) {
+		display: flex;
+		gap: 4px;
+		flex-shrink: 0;
+	}
+	:global(.icon-btn) {
+		background: var(--surface-2);
+		border: 1px solid var(--border);
+		border-radius: 8px;
+		color: var(--muted);
+		width: 32px;
+		height: 32px;
+		display: grid;
+		place-items: center;
+		font-size: 14px;
+	}
+	:global(.icon-btn:hover) {
+		color: var(--text);
+		border-color: var(--muted);
+	}
+	:global(.icon-btn.del:hover) {
+		color: var(--danger);
+		border-color: var(--danger);
+	}
+	:global(.total) {
+		margin-top: 16px;
+		text-align: right;
+	}
+</style>
+
+<script>
+	import { requireAuth, logout, getExercises, addExercise, updateExercise, deleteExercise, moveExercise, parseMusic, fmt } from '../scripts/store.js'
+
+	if (!requireAuth()) throw new Error('redirect')
+
+	const $ = (id: string) => document.getElementById(id) as HTMLElement
+	const form = $('ex-form') as HTMLFormElement
+	const idEl = $('ex-id') as HTMLInputElement
+	const titleEl = $('title') as HTMLInputElement
+	const timeEl = $('time') as HTMLInputElement
+	const restEl = $('timeRest') as HTMLInputElement
+	const startEl = $('timeStart') as HTMLInputElement
+	const musicEl = $('music') as HTMLInputElement
+	const musicStatus = $('music-status')
+	const submitBtn = $('submit-btn')
+	const cancelBtn = $('cancel-btn')
+	const formTitle = $('form-title')
+
+	// ---- Logout ----
+	$('logout').addEventListener('click', () => {
+		logout()
+		window.location.href = '/'
+	})
+
+	// ---- Render list ----
+	function render() {
+		const list = getExercises()
+		const ul = $('ex-list')
+		const empty = $('empty')
+		$('count-badge').textContent = `${list.length} ejercicio${list.length === 1 ? '' : 's'}`
+		empty.hidden = list.length > 0
+
+		let total = 0
+		ul.innerHTML = list
+			.map((ex, i) => {
+				total += Number(ex.time) + Number(ex.timeRest) + Number(ex.timeStart)
+				const music = parseMusic(ex.music)
+				const musicChip = music ? `<span class="chip">♪ ${music.type}</span>` : ''
+				return `
+        <li class="ex-item">
+          <div class="ex-order">${i + 1}</div>
+          <div class="ex-body">
+            <div class="ex-name">${escapeHtml(ex.title)}</div>
+            <div class="ex-meta">
+              <span class="chip">▶ ${ex.timeStart}s</span>
+              <span class="chip work">💪 ${ex.time}s</span>
+              <span class="chip rest">😮‍💨 ${ex.timeRest}s</span>
+              ${musicChip}
+            </div>
+          </div>
+          <div class="ex-actions">
+            <button class="icon-btn" data-act="up" data-id="${ex.id}" aria-label="Subir">↑</button>
+            <button class="icon-btn" data-act="down" data-id="${ex.id}" aria-label="Bajar">↓</button>
+            <button class="icon-btn" data-act="edit" data-id="${ex.id}" aria-label="Editar">✎</button>
+            <button class="icon-btn del" data-act="del" data-id="${ex.id}" aria-label="Eliminar">✕</button>
+          </div>
+        </li>`
+			})
+			.join('')
+
+		$('total-time').textContent = list.length ? `Duración total aprox: ${fmt(total)}` : ''
+	}
+
+	function escapeHtml(s: string) {
+		return String(s).replace(/[&<>"']/g, (c) => {
+			return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c] as string
+		})
+	}
+
+	// ---- List actions (event delegation) ----
+	$('ex-list').addEventListener('click', (e) => {
+		const btn = (e.target as HTMLElement).closest('button')
+		if (!btn) return
+		const id = btn.getAttribute('data-id')!
+		const act = btn.getAttribute('data-act')
+		if (act === 'del') {
+			if (confirm('¿Eliminar este ejercicio?')) deleteExercise(id)
+		} else if (act === 'up') {
+			moveExercise(id, -1)
+		} else if (act === 'down') {
+			moveExercise(id, 1)
+		} else if (act === 'edit') {
+			startEdit(id)
+		}
+		render()
+	})
+
+	function startEdit(id: string) {
+		const ex = getExercises().find((e) => e.id === id)
+		if (!ex) return
+		idEl.value = ex.id
+		titleEl.value = ex.title
+		timeEl.value = String(ex.time)
+		restEl.value = String(ex.timeRest)
+		startEl.value = String(ex.timeStart)
+		musicEl.value = ex.music || ''
+		formTitle.textContent = 'Editar ejercicio'
+		submitBtn.textContent = 'Guardar cambios'
+		cancelBtn.hidden = false
+		updateMusicStatus()
+		updatePreview()
+		window.scrollTo({ top: 0, behavior: 'smooth' })
+	}
+
+	function resetForm() {
+		form.reset()
+		idEl.value = ''
+		timeEl.value = '60'
+		restEl.value = '15'
+		startEl.value = '6'
+		formTitle.textContent = 'Nuevo ejercicio'
+		submitBtn.textContent = 'Añadir ejercicio'
+		cancelBtn.hidden = true
+		updateMusicStatus()
+		updatePreview()
+	}
+
+	cancelBtn.addEventListener('click', resetForm)
+
+	// ---- Submit ----
+	form.addEventListener('submit', (e) => {
+		e.preventDefault()
+		const data = {
+			title: titleEl.value.trim() || 'Ejercicio',
+			time: Math.max(1, Number(timeEl.value) || 0),
+			timeRest: Math.max(0, Number(restEl.value) || 0),
+			timeStart: Math.max(0, Number(startEl.value) || 0),
+			music: musicEl.value.trim()
+		}
+		if (idEl.value) {
+			updateExercise(idEl.value, data)
+		} else {
+			addExercise(data)
+		}
+		resetForm()
+		render()
+	})
+
+	// ---- Music status ----
+	function updateMusicStatus() {
+		const parsed = parseMusic(musicEl.value)
+		if (!musicEl.value.trim()) {
+			musicStatus.textContent = ''
+		} else if (parsed) {
+			musicStatus.textContent = `✓ Detectado: ${parsed.type}`
+			musicStatus.style.color = 'var(--accent)'
+		} else {
+			musicStatus.textContent = '✕ No se reconoce el enlace'
+			musicStatus.style.color = 'var(--danger)'
+		}
+	}
+	musicEl.addEventListener('input', updateMusicStatus)
+
+	// ---- Live preview ----
+	let previewPhase: 'start' | 'work' | 'rest' = 'start'
+	const previewScreen = $('preview-screen')
+	const previewLabel = $('preview-label')
+	const previewCount = $('preview-count')
+	const previewName = $('preview-name')
+	const previewPhaseBadge = $('preview-phase')
+
+	document.querySelectorAll<HTMLButtonElement>('.preview-controls button').forEach((b) => {
+		b.addEventListener('click', () => {
+			previewPhase = b.getAttribute('data-phase') as typeof previewPhase
+			updatePreview()
+		})
+	})
+
+	function updatePreview() {
+		const name = titleEl.value.trim() || 'Ejercicio'
+		previewName.textContent = name
+		document.querySelectorAll('.preview-controls button').forEach((b) => {
+			b.classList.toggle('active', b.getAttribute('data-phase') === previewPhase)
+		})
+		if (previewPhase === 'start') {
+			previewScreen.classList.remove('rest')
+			previewLabel.textContent = 'Empezamos en'
+			previewCount.textContent = String(startEl.value || 0)
+			previewPhaseBadge.textContent = 'EMPEZAMOS'
+		} else if (previewPhase === 'work') {
+			previewScreen.classList.remove('rest')
+			previewLabel.textContent = name
+			previewCount.textContent = String(timeEl.value || 0)
+			previewPhaseBadge.textContent = 'EJERCICIO'
+		} else {
+			previewScreen.classList.add('rest')
+			previewLabel.textContent = 'Descanso'
+			previewCount.textContent = String(restEl.value || 0)
+			previewPhaseBadge.textContent = 'DESCANSO'
+		}
+	}
+
+	;[titleEl, timeEl, restEl, startEl].forEach((el) => el.addEventListener('input', updatePreview))
+
+	// init
+	render()
+	updatePreview()
+	updateMusicStatus()
+</script>

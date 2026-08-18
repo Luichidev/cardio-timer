@@ -1,0 +1,139 @@
+---
+import Base from "../layouts/Base.astro"
+---
+
+<Base title="CardioTimer — Acceso">
+  <main class="login-wrap">
+    <div class="login-card card">
+      <div class="brand">
+        <span class="pulse"></span>
+        <span class="brand-name mono">CARDIO<span class="brand-accent">TIMER</span></span>
+      </div>
+      <h1>Acceso administrador</h1>
+      <p class="sub">Inicia sesión para crear y gestionar tus ejercicios.</p>
+
+      <form id="login-form">
+        <div class="field">
+          <label for="user">Usuario</label>
+          <input class="input" id="user" name="user" autocomplete="username" placeholder="admin" required />
+        </div>
+        <div class="field">
+          <label for="pass">Contraseña</label>
+          <input
+            class="input"
+            id="pass"
+            name="pass"
+            type="password"
+            autocomplete="current-password"
+            placeholder="••••••••"
+            required
+          />
+        </div>
+        <p id="error" class="error" hidden>Usuario o contraseña incorrectos.</p>
+        <button class="btn btn-accent" type="submit" style="width:100%">Entrar</button>
+      </form>
+
+      <p class="hint mono">canary · admin / Te$ter11</p>
+    </div>
+  </main>
+</Base>
+
+<style>
+  .login-wrap {
+    min-height: 100vh;
+    display: grid;
+    place-items: center;
+    padding: 24px;
+    background:
+      radial-gradient(60% 50% at 50% 0%, rgba(198, 246, 34, 0.08), transparent 70%),
+      var(--bg);
+  }
+  .login-card {
+    width: 100%;
+    max-width: 400px;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+  .brand {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    margin-bottom: 8px;
+  }
+  .pulse {
+    width: 12px;
+    height: 12px;
+    border-radius: 50%;
+    background: var(--accent);
+    box-shadow: 0 0 0 0 rgba(198, 246, 34, 0.6);
+    animation: pulse 1.6s infinite;
+  }
+  @keyframes pulse {
+    0% {
+      box-shadow: 0 0 0 0 rgba(198, 246, 34, 0.5);
+    }
+    70% {
+      box-shadow: 0 0 0 12px rgba(198, 246, 34, 0);
+    }
+    100% {
+      box-shadow: 0 0 0 0 rgba(198, 246, 34, 0);
+    }
+  }
+  .brand-name {
+    font-weight: 700;
+    letter-spacing: 0.08em;
+    font-size: 14px;
+  }
+  .brand-accent {
+    color: var(--accent);
+  }
+  h1 {
+    font-size: 26px;
+    font-weight: 800;
+    letter-spacing: -0.02em;
+  }
+  .sub {
+    color: var(--muted);
+    margin-bottom: 8px;
+  }
+  form {
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+    margin-top: 8px;
+  }
+  .error {
+    color: var(--danger);
+    font-size: 14px;
+  }
+  .hint {
+    color: var(--muted);
+    font-size: 12px;
+    text-align: center;
+    margin-top: 12px;
+    opacity: 0.7;
+  }
+</style>
+
+<script>
+  import { login, isLoggedIn } from "../scripts/store.js"
+
+  if (isLoggedIn()) {
+    window.location.href = "/admin"
+  }
+
+  const form = document.getElementById("login-form") as HTMLFormElement
+  const err = document.getElementById("error") as HTMLElement
+
+  form?.addEventListener("submit", (e) => {
+    e.preventDefault()
+    const user = (document.getElementById("user") as HTMLInputElement).value
+    const pass = (document.getElementById("pass") as HTMLInputElement).value
+    if (login(user, pass)) {
+      window.location.href = "/admin"
+    } else {
+      err.hidden = false
+    }
+  })
+</script>

@@ -1,0 +1,1 @@
+import{i as o,b as d}from"./store.CNqm07Uk.js";o()&&(window.location.href="/admin");const s=document.getElementById("login-form"),i=document.getElementById("error");s?.addEventListener("submit",e=>{e.preventDefault();const n=document.getElementById("user").value,t=document.getElementById("pass").value;d(n,t)?window.location.href="/admin":i.hidden=!1});
