@@ -102,14 +102,18 @@ import Base from '../layouts/Base.astro'
 	}
 	.topbar-inner {
 		display: flex;
-		align-items: center;
 		justify-content: space-between;
-		height: 64px;
+		align-items: center;
+		/* height: 64px; */
+		padding: 12px 16px;
+		padding: 
+		gap: 16px;
 	}
 	.brand {
 		display: flex;
 		align-items: center;
-		gap: 10px;
+		gap: 6px;
+		white-space: nowrap;
 	}
 	.pulse {
 		width: 11px;
@@ -127,7 +131,8 @@ import Base from '../layouts/Base.astro'
 	}
 	.topbar-actions {
 		display: flex;
-		gap: 10px;
+		align-items: center;
+		gap: 8px;
 	}
 	.main {
 		padding: 28px 20px 80px;
@@ -141,6 +146,27 @@ import Base from '../layouts/Base.astro'
 		.grid {
 			grid-template-columns: 420px 1fr;
 			align-items: start;
+		}
+	}
+	@media (max-width: 420px){
+		.topbar-inner {
+			flex-direction: column;
+			align-items: stretch;
+			text-align: center;
+			gap: 12px;
+		}
+		.topbar-actions {
+			width: 100%;
+			justify-content: center;
+			gap: 12px;
+		}
+		.topbar-actions .btn {
+			flex: 1;
+			padding: 12px;
+			font-size: 15px;
+		}
+		#start-all {
+			font-weight: 600;
 		}
 	}
 	h2 {
