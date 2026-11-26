@@ -77,8 +77,23 @@ import Base from '../layouts/Base.astro'
 
 			<!-- List column -->
 			<section>
+				<div class='card routine-card'>
+					<h2>Mis rutinas</h2>
+					<div class='routine-select-row'>
+						<select class='input' id='routine-select' aria-label='Seleccionar rutina'></select>
+						<button class='btn btn-ghost' id='delete-routine' type='button'>Eliminar</button>
+					</div>
+					<form id='routine-rename-form' class='routine-form'>
+						<input class='input' id='routine-edit-name' maxlength='60' aria-label='Nombre de la rutina seleccionada' placeholder='Nombre de la rutina' required />
+						<button class='btn btn-ghost' type='submit'>Guardar nombre</button>
+					</form>
+					<form id='routine-form' class='routine-form'>
+						<input class='input' id='routine-name' maxlength='60' placeholder='Nombre de la nueva rutina' required />
+						<button class='btn btn-accent' type='submit'>Crear rutina</button>
+					</form>
+				</div>
 				<div class='list-head'>
-					<h2>Tu rutina</h2>
+					<h2>Ejercicios</h2>
 					<span class='badge' id='count-badge'>0 ejercicios</span>
 				</div>
 				<div id='empty' class='card empty' hidden>
@@ -258,6 +273,27 @@ import Base from '../layouts/Base.astro'
 		justify-content: space-between;
 		margin-bottom: 14px;
 	}
+	.routine-card {
+		margin-bottom: 20px;
+	}
+	.routine-select-row,
+	.routine-form {
+		display: flex;
+		flex-direction: row;
+		gap: 8px;
+		margin-top: 12px;
+	}
+	.routine-select-row .input,
+	.routine-form .input {
+		min-width: 0;
+		flex: 1;
+	}
+	.routine-select-row .btn,
+	.routine-form .btn {
+		flex-shrink: 0;
+		padding-left: 12px;
+		padding-right: 12px;
+	}
 	.empty {
 		color: var(--muted);
 		text-align: center;
@@ -345,7 +381,7 @@ import Base from '../layouts/Base.astro'
 </style>
 
 <script>
-	import { requireAuth, logout, getExercises, addExercise, updateExercise, deleteExercise, moveExercise, parseMusic, fmt } from '../scripts/store.js'
+	import { requireAuth, logout, getExercises, getRoutines, getCurrentRoutine, createRoutine, selectRoutine, updateRoutine, deleteRoutine, addExercise, updateExercise, deleteExercise, moveExercise, parseMusic, fmt } from '../scripts/store.js'
 
 	if (!requireAuth()) throw new Error('redirect')
 
@@ -361,6 +397,12 @@ import Base from '../layouts/Base.astro'
 	const submitBtn = $('submit-btn')
 	const cancelBtn = $('cancel-btn')
 	const formTitle = $('form-title')
+	const routineSelect = $('routine-select') as HTMLSelectElement
+	const routineForm = $('routine-form') as HTMLFormElement
+	const routineName = $('routine-name') as HTMLInputElement
+	const routineRenameForm = $('routine-rename-form') as HTMLFormElement
+	const routineEditName = $('routine-edit-name') as HTMLInputElement
+	const deleteRoutineBtn = $('delete-routine') as HTMLButtonElement
 
 	// ---- Logout ----
 	$('logout').addEventListener('click', () => {
@@ -371,6 +413,14 @@ import Base from '../layouts/Base.astro'
 	// ---- Render list ----
 	function render() {
 		const list = getExercises()
+		const routines = getRoutines()
+		const currentRoutine = getCurrentRoutine()
+		routineSelect.innerHTML = routines
+			.map((routine) => `<option value="${escapeHtml(routine.id)}">${escapeHtml(routine.name)}</option>`)
+			.join('')
+		routineSelect.value = currentRoutine.id
+		if (document.activeElement !== routineEditName) routineEditName.value = currentRoutine.name
+		deleteRoutineBtn.disabled = routines.length <= 1
 		const ul = $('ex-list')
 		const empty = $('empty')
 		$('count-badge').textContent = `${list.length} ejercicio${list.length === 1 ? '' : 's'}`
@@ -462,6 +512,43 @@ import Base from '../layouts/Base.astro'
 	}
 
 	cancelBtn.addEventListener('click', resetForm)
+
+	routineSelect.addEventListener('change', () => {
+		selectRoutine(routineSelect.value)
+		resetForm()
+		render()
+	})
+
+	routineRenameForm.addEventListener('submit', (e) => {
+		e.preventDefault()
+		if (!updateRoutine(getCurrentRoutine().id, routineEditName.value)) {
+			routineEditName.setCustomValidity('Escribe un nombre para la rutina.')
+			routineEditName.reportValidity()
+			return
+		}
+		routineEditName.setCustomValidity('')
+		routineEditName.value = getCurrentRoutine().name
+		render()
+	})
+	routineEditName.addEventListener('input', () => routineEditName.setCustomValidity(''))
+
+	routineForm.addEventListener('submit', (e) => {
+		e.preventDefault()
+		const name = routineName.value.trim()
+		if (!name) return
+		createRoutine(name)
+		routineForm.reset()
+		resetForm()
+		render()
+	})
+
+	deleteRoutineBtn.addEventListener('click', () => {
+		const routine = getCurrentRoutine()
+		if (!confirm(`¿Eliminar la rutina "${routine.name}" y todos sus ejercicios?`)) return
+		deleteRoutine(routine.id)
+		resetForm()
+		render()
+	})
 
 	// ---- Submit ----
 	form.addEventListener('submit', (e) => {
