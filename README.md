@@ -41,17 +41,61 @@
    npm install
    ```
 
-3. **Inicia el servidor de desarrollo**
+3. **Configura Supabase** siguiendo la sección de abajo.
+
+4. **Inicia el servidor de desarrollo**
    ```bash
    pnpm dev
    # o
    npm run dev
    ```
 
-4. **¡Listo!** 🎉
+5. **¡Listo!** 🎉
    - Abre [http://localhost:3000](http://localhost:3000)
-   - Accede al panel de administración en `/admin`
-   - Comienza tu sesión de entrenamiento en `/play`
+   - Crea una cuenta o inicia sesión
+   - Gestiona tus rutinas desde `/admin`
+
+### Supabase (Auth + API + base de datos)
+
+La aplicación usa Supabase Auth para las cuentas y el Data API de Supabase para leer y guardar rutinas y ejercicios. Las cuentas se almacenan en Supabase Auth (no se guarda la contraseña en tablas propias); las rutinas apuntan al ID de Auth del propietario. Row Level Security (RLS) limita cada operación a los datos del usuario autenticado.
+
+1. Crea un proyecto en [Supabase](https://supabase.com/dashboard).
+2. En **SQL Editor**, crea una consulta, pega el contenido de [`supabase/schema.sql`](./supabase/schema.sql) y pulsa **Run**.
+3. En otra consulta, ejecuta [`supabase/admin_and_invites.sql`](./supabase/admin_and_invites.sql). Añade perfiles, invitaciones, administración y protección de usuarios desactivados.
+4. En **Authentication → URL Configuration**, configura `http://localhost:3000` como Site URL y añade `http://localhost:3000/reset-password/` a Redirect URLs. Añade también la URL de producción y su ruta `/reset-password/` cuando publiques la aplicación.
+5. En **Project Settings → API** copia el Project URL (solo la raíz, por ejemplo `https://<project-ref>.supabase.co`, sin `/rest/v1`) y la clave pública **Publishable** (o la antigua `anon`).
+6. Copia `.env.example` a `.env.local` y completa los valores:
+
+   ```env
+   PUBLIC_SUPABASE_URL=https://tu-proyecto.supabase.co
+   PUBLIC_SUPABASE_KEY=tu-clave-publica
+   ```
+
+   Reinicia `pnpm dev` después de crear o cambiar variables de entorno.
+7. En Supabase Auth, mantén habilitado el registro de usuarios; el control para exigir invitación lo aplica la base de datos. Abre la aplicación y crea tu cuenta inicial con correo y contraseña. El requisito de invitación empieza desactivado. Si Supabase pide confirmar el correo, confírmalo desde el email antes de iniciar sesión.
+8. Promueve esa cuenta a administradora desde **SQL Editor**, sustituyendo el correo:
+
+   ```sql
+   update public.profiles
+   set role = 'admin'
+   where lower(email) = lower('tu-correo@ejemplo.com');
+   ```
+
+   Cierra sesión y vuelve a entrar. En el panel aparecerá **Administrar usuarios**. Desde ahí podrás activar o desactivar cuentas, crear y revocar invitaciones y activar o desactivar el requisito de invitación.
+
+La clave pública se usa en el navegador; **no** pongas nunca la `service_role` ni una clave `secret` en `.env.local` del frontend. La seguridad de los datos depende de las políticas RLS del esquema. Supabase expone las tablas como endpoints REST bajo `/rest/v1`; el proyecto los consume con `@supabase/supabase-js`. Por ejemplo, con la clave pública y el JWT de la sesión:
+
+```http
+GET https://<project-ref>.supabase.co/rest/v1/routines?select=id,name,exercises(id,title,work_seconds,rest_seconds,start_seconds,music,position)
+apikey: <clave-publica>
+Authorization: Bearer <jwt-del-usuario>
+```
+
+Al entrar por primera vez, si hay rutinas locales y la cuenta de Supabase aún no tiene ninguna, el panel permite importarlas. La importación conserva una copia local. Si eliges empezar sin importar, esas rutinas locales no se borran, pero no se sincronizan con Supabase.
+
+No necesitas crear una tabla `users` manualmente: Supabase Auth gestiona las cuentas. El campo `routines.user_id` enlaza cada rutina con `auth.users`, y las políticas RLS protegen tanto las rutinas como sus ejercicios.
+
+El registro puede permanecer abierto o exigir invitación; el administrador cambia esta opción en **Administrar usuarios**. Los códigos duran 7 días, se muestran una sola vez y en la base de datos solo se guarda su hash. La recuperación de contraseña envía un enlace por correo; la ruta `/reset-password/` debe permanecer en Redirect URLs.
 
 ---
 
@@ -83,11 +127,17 @@ cardio-exercise-timer/
 │   ├── pages/
 │   │   ├── index.astro          # Página de inicio
 │   │   ├── admin.astro          # Panel de administración
-│   │   └── play.astro           # Área de ejercicio
+│   │   ├── manage-users.astro   # Administración de cuentas e invitaciones
+│   │   ├── play.astro           # Área de ejercicio
+│   │   └── reset-password.astro # Recuperación de contraseña
 │   ├── scripts/
-│   │   └── store.js             # Gestión de estado
+│   │   ├── store.js             # Auth y operaciones con Supabase
+│   │   └── supabase.js          # Cliente Supabase
 │   └── styles/
 │       └── global.css           # Estilos globales
+├── supabase/
+│   ├── schema.sql               # Tablas de rutinas/ejercicios y RLS
+│   └── admin_and_invites.sql    # Perfiles, administración e invitaciones
 ├── public/                       # Archivos estáticos
 ├── astro.config.mjs             # Configuración de Astro
 ├── components.json              # Configuración de componentes
@@ -100,16 +150,26 @@ cardio-exercise-timer/
 ## 🎮 Uso
 
 ### Página Principal
-La landing page te da acceso rápido a todas las funciones de la aplicación.
+Permite crear una cuenta e iniciar sesión con Supabase Auth.
 
 ### Panel de Administración
 - **URL**: `/admin`
-- **Acceso**: Sistema de login seguro
+- **Acceso**: Cuenta de Supabase Auth
 - **Funcionalidades**: 
   - Crear, seleccionar y eliminar rutinas
+  - Editar el nombre de una rutina
   - Crear nuevos ejercicios
   - Configurar duraciones y descansos
   - Gestionar rutinas de entrenamiento
+
+### Administración de usuarios
+- **URL**: `/manage-users` (solo para la cuenta con rol `admin`)
+- Crear y revocar códigos de invitación
+- Activar o desactivar el requisito de invitación
+- Consultar y activar/desactivar cuentas
+
+### Recuperar contraseña
+- **URL**: `/reset-password/` (se abre desde el enlace enviado al correo)
 
 ### Área de Juego
 - **URL**: `/play`
@@ -133,7 +193,7 @@ La landing page te da acceso rápido a todas las funciones de la aplicación.
 
 - El puerto por defecto es **3000**
 - Se utiliza **pnpm** como gestor de paquetes (opcional pero recomendado)
-- El proyecto incluye un sistema de almacenamiento en `store.js`
+- La comunicación con Supabase está centralizada en `src/scripts/store.js`
 
 ---
 
