@@ -1,0 +1,385 @@
+---
+import Base from '../layouts/Base.astro'
+---
+
+<Base title='CardioTimer — Administración'>
+	<header class='topbar'>
+		<div class='container topbar-inner'>
+			<div class='brand'>
+				<span class='pulse'></span>
+				<span class='brand-name mono'>CARDIO<span class='brand-accent'>TIMER</span></span>
+			</div>
+			<div class='topbar-actions'>
+				<a class='btn btn-ghost' href='/admin'>Volver a rutinas</a>
+				<button class='btn btn-ghost' id='logout'>Salir</button>
+			</div>
+		</div>
+	</header>
+	<main class='container main'>
+		<h1>Usuarios e invitaciones</h1>
+		<p class='sub'>Administra el acceso a CardioTimer.</p>
+		<p class='status-error' id='admin-error' role='alert' hidden></p>
+		<p class='status-success' id='admin-status' role='status' hidden></p>
+
+		<section class='card section-card'>
+			<h2>Usuarios</h2>
+			<p class='sub'>Desactivar un usuario bloquea también el acceso a sus rutinas.</p>
+			<div class='table-wrap'>
+				<table>
+					<thead>
+						<tr><th>Correo</th><th>Rol</th><th>Estado</th><th>Creado</th><th>Acceso</th></tr>
+					</thead>
+					<tbody id='users-list'></tbody>
+				</table>
+			</div>
+		</section>
+
+		<section class='card section-card'>
+			<h2>Invitaciones</h2>
+			<label class='invite-toggle'>
+				<input id='require-invitation' type='checkbox' />
+				<span>Exigir código de invitación para crear cuentas</span>
+			</label>
+			<div class='invite-actions'>
+				<button class='btn btn-accent' id='create-invitation' type='button'>Crear código (7 días)</button>
+			</div>
+			<div class='new-invitation' id='new-invitation' hidden>
+				<p>Copia y comparte este código ahora; solo se muestra una vez.</p>
+				<div class='invite-code-row'>
+					<code id='invitation-code'></code>
+					<button class='btn btn-ghost' id='copy-invitation' type='button'>Copiar</button>
+				</div>
+				<p class='tiny' id='invitation-expiry'></p>
+			</div>
+			<div class='table-wrap'>
+				<table>
+					<thead>
+						<tr><th>Creada</th><th>Caduca</th><th>Estado</th><th></th></tr>
+					</thead>
+					<tbody id='invitations-list'></tbody>
+				</table>
+			</div>
+		</section>
+	</main>
+</Base>
+
+<style>
+	.topbar {
+		border-bottom: 1px solid var(--border);
+		position: sticky;
+		top: 0;
+		background: rgba(14, 15, 18, 0.85);
+		backdrop-filter: blur(8px);
+		z-index: 10;
+	}
+	.topbar-inner,
+	.topbar-actions,
+	.brand {
+		display: flex;
+		align-items: center;
+	}
+	.topbar-inner {
+		justify-content: space-between;
+		gap: 16px;
+		padding-top: 12px;
+		padding-bottom: 12px;
+	}
+	.topbar-actions,
+	.brand {
+		gap: 10px;
+	}
+	.pulse {
+		width: 11px;
+		height: 11px;
+		border-radius: 50%;
+		background: var(--accent);
+	}
+	.brand-name {
+		font-weight: 700;
+		letter-spacing: 0.08em;
+		font-size: 14px;
+	}
+	.brand-accent {
+		color: var(--accent);
+	}
+	.main {
+		padding-top: 32px;
+		padding-bottom: 80px;
+	}
+	h1 {
+		font-size: 28px;
+		font-weight: 800;
+	}
+	h2 {
+		font-size: 19px;
+		font-weight: 700;
+		margin-bottom: 6px;
+	}
+	.sub {
+		color: var(--muted);
+		margin-bottom: 16px;
+	}
+	.section-card {
+		margin-top: 20px;
+	}
+	.table-wrap {
+		overflow-x: auto;
+	}
+	table {
+		width: 100%;
+		border-collapse: collapse;
+		text-align: left;
+		font-size: 14px;
+	}
+	th,
+	td {
+		padding: 12px 10px;
+		border-bottom: 1px solid var(--border);
+		white-space: nowrap;
+	}
+	th {
+		color: var(--muted);
+		font-size: 12px;
+		text-transform: uppercase;
+	}
+	td:last-child {
+		text-align: right;
+	}
+	.invite-toggle {
+		display: flex;
+		align-items: center;
+		gap: 10px;
+		margin: 16px 0;
+	}
+	.invite-toggle input {
+		accent-color: var(--accent);
+		width: 18px;
+		height: 18px;
+	}
+	.invite-actions {
+		margin-bottom: 16px;
+	}
+	.new-invitation {
+		padding: 14px;
+		margin-bottom: 18px;
+		border: 1px solid var(--border);
+		border-radius: 10px;
+		background: var(--surface-2);
+	}
+	.invite-code-row {
+		display: flex;
+		align-items: center;
+		gap: 10px;
+		margin: 10px 0;
+	}
+	.invite-code-row code {
+		font-size: 17px;
+		letter-spacing: 0.08em;
+		overflow-wrap: anywhere;
+	}
+	.tiny {
+		color: var(--muted);
+		font-size: 12px;
+	}
+	.status-error {
+		color: var(--danger);
+		margin: 12px 0;
+	}
+	.status-success {
+		color: var(--accent);
+		margin: 12px 0;
+	}
+	@media (max-width: 520px) {
+		.topbar-inner {
+			align-items: flex-start;
+		}
+		.topbar-actions {
+			flex-wrap: wrap;
+			justify-content: flex-end;
+		}
+	}
+</style>
+
+<script>
+	import {
+		getCurrentUser,
+		getCurrentProfile,
+		signOut,
+		listUsers,
+		setUserActive,
+		getInvitations,
+		createInvitation,
+		revokeInvitation,
+		getSignupRequiresInvitation,
+		setInvitationRequirement,
+	} from '../scripts/store.js'
+
+	const $ = (id: string) => document.getElementById(id) as HTMLElement
+	const errorEl = $('admin-error')
+	const statusEl = $('admin-status')
+	const usersList = $('users-list')
+	const invitationsList = $('invitations-list')
+	const requireInvitation = $('require-invitation') as HTMLInputElement
+	const newInvitation = $('new-invitation')
+	const invitationCode = $('invitation-code')
+	let currentUserId = ''
+
+	function escapeHtml(value: string) {
+		return String(value).replace(/[&<>"']/g, (character) => ({
+			'&': '&amp;',
+			'<': '&lt;',
+			'>': '&gt;',
+			'"': '&quot;',
+			"'": '&#39;',
+		}[character] as string))
+	}
+
+	function formatDate(value: string) {
+		return new Date(value).toLocaleString()
+	}
+
+	function showError(error: unknown) {
+		errorEl.textContent = error instanceof Error ? error.message : 'Error desconocido.'
+		errorEl.hidden = false
+	}
+
+	function runSafely(action: () => Promise<void>) {
+		errorEl.hidden = true
+		statusEl.hidden = true
+		void action().catch(showError)
+	}
+
+	async function renderUsers() {
+		const users = await listUsers()
+		usersList.innerHTML = users.map((user) => `
+			<tr>
+				<td>${escapeHtml(user.email || 'Sin correo')}</td>
+				<td>${escapeHtml(user.role)}</td>
+				<td>${user.is_active ? 'Activo' : 'Desactivado'}</td>
+				<td>${escapeHtml(formatDate(user.created_at))}</td>
+				<td>
+					<button class='btn btn-ghost user-status' type='button'
+						data-user-id='${escapeHtml(user.user_id)}'
+						data-active='${!user.is_active}'
+						${user.user_id === currentUserId ? 'disabled' : ''}>
+						${user.is_active ? 'Desactivar' : 'Activar'}
+					</button>
+				</td>
+			</tr>
+		`).join('')
+	}
+
+	function invitationStatus(invitation: {
+		used_at: string | null
+		revoked_at: string | null
+		expires_at: string
+	}) {
+		if (invitation.revoked_at) return 'Revocada'
+		if (invitation.used_at) return 'Usada'
+		if (Date.parse(invitation.expires_at) <= Date.now()) return 'Caducada'
+		return 'Disponible'
+	}
+
+	async function renderInvitations() {
+		const invitations = await getInvitations()
+		invitationsList.innerHTML = invitations.map((invitation) => {
+			const status = invitationStatus(invitation)
+			const canRevoke = status === 'Disponible'
+			return `
+				<tr>
+					<td>${escapeHtml(formatDate(invitation.created_at))}</td>
+					<td>${escapeHtml(formatDate(invitation.expires_at))}</td>
+					<td>${status}</td>
+					<td>
+						${canRevoke ? `<button class='btn btn-ghost revoke-invitation' type='button' data-invitation-id='${escapeHtml(invitation.id)}'>Revocar</button>` : ''}
+					</td>
+				</tr>
+			`
+		}).join('')
+	}
+
+	$('logout').addEventListener('click', () => {
+		runSafely(async () => {
+			await signOut()
+			window.location.href = '/'
+		})
+	})
+
+	usersList.addEventListener('click', (event) => {
+		const button = (event.target as HTMLElement).closest<HTMLButtonElement>('.user-status')
+		if (!button) return
+		runSafely(async () => {
+			const userId = button.dataset.userId!
+			const active = button.dataset.active === 'true'
+			if (!active && !confirm('¿Desactivar el acceso de este usuario?')) return
+			await setUserActive(userId, active)
+			await renderUsers()
+		})
+	})
+
+	invitationsList.addEventListener('click', (event) => {
+		const button = (event.target as HTMLElement).closest<HTMLButtonElement>('.revoke-invitation')
+		if (!button) return
+		runSafely(async () => {
+			if (!confirm('¿Revocar este código? Ya no podrá canjearse.')) return
+			await revokeInvitation(button.dataset.invitationId!)
+			await renderInvitations()
+		})
+	})
+
+	requireInvitation.addEventListener('change', () => {
+		const previousValue = !requireInvitation.checked
+		runSafely(async () => {
+			try {
+				await setInvitationRequirement(requireInvitation.checked)
+			} catch (error) {
+				requireInvitation.checked = previousValue
+				throw error
+			}
+			statusEl.textContent = requireInvitation.checked
+				? 'A partir de ahora se pedirá un código para crear cuentas.'
+				: 'El registro vuelve a estar abierto.'
+			statusEl.hidden = false
+		})
+	})
+
+	$('create-invitation').addEventListener('click', () => {
+		runSafely(async () => {
+			const invitation = await createInvitation()
+			invitationCode.textContent = invitation.code
+			$('invitation-expiry').textContent = `Caduca: ${formatDate(invitation.expiresAt)}`
+			newInvitation.hidden = false
+			await renderInvitations()
+		})
+	})
+
+	$('copy-invitation').addEventListener('click', () => {
+		runSafely(async () => {
+			await navigator.clipboard.writeText(invitationCode.textContent || '')
+			statusEl.textContent = 'Código copiado.'
+			statusEl.hidden = false
+		})
+	})
+
+	runSafely(async () => {
+		const user = await getCurrentUser()
+		if (!user) {
+			window.location.href = '/'
+			return
+		}
+		currentUserId = user.id
+		const profile = await getCurrentProfile()
+		if (!profile.is_active) {
+			await signOut()
+			window.location.href = '/'
+			return
+		}
+		if (profile.role !== 'admin') {
+			window.location.href = '/admin'
+			return
+		}
+
+		requireInvitation.checked = await getSignupRequiresInvitation()
+		await Promise.all([renderUsers(), renderInvitations()])
+	})
+</script>
