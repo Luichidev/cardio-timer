@@ -46,6 +46,10 @@ import Base from "../layouts/Base.astro"
 
     <!-- Music player mount -->
     <div class="music-mount" id="music-mount" hidden></div>
+    <div class="load-error" id="load-error" role="alert" hidden>
+      <p id="load-error-message"></p>
+      <a class="btn btn-accent" href="/admin">Volver al panel</a>
+    </div>
   </main>
 </Base>
 
@@ -213,11 +217,41 @@ import Base from "../layouts/Base.astro"
   .music-mount.youtube iframe {
     height: 0;
   }
+  .load-error {
+    position: absolute;
+    inset: 0;
+    z-index: 10;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 16px;
+    padding: 24px;
+    text-align: center;
+    background: var(--bg);
+  }
+  .load-error p {
+    color: var(--danger);
+  }
 </style>
 
 <script>
-  import { getExercises, parseMusic, fmt } from "../scripts/store.js"
+  import { signOut, getCurrentUser, getCurrentProfile, getCurrentRoutine, getExercises, parseMusic, fmt } from "../scripts/store.js"
 
+  async function initialize() {
+  const user = await getCurrentUser()
+  if (!user) {
+    window.location.href = "/"
+    return
+  }
+  const profile = await getCurrentProfile()
+  if (!profile.is_active) {
+    await signOut()
+    window.location.href = "/"
+    return
+  }
+  const routine = await getCurrentRoutine()
+  const exercises = await getExercises(routine.id)
   type Phase = "start" | "work" | "rest"
   interface Segment {
     phase: Phase
@@ -225,8 +259,6 @@ import Base from "../layouts/Base.astro"
     exIndex: number
     exName: string
   }
-
-  const exercises = getExercises()
 
   const stage = document.getElementById("stage") as HTMLElement
   const stageEl = document.querySelector(".stage") as HTMLElement
@@ -466,5 +498,13 @@ import Base from "../layouts/Base.astro"
       e.preventDefault()
       toggle()
     }
+  })
+  }
+
+  initialize().catch((error: unknown) => {
+    const loadError = document.getElementById("load-error") as HTMLElement
+    const message = document.getElementById("load-error-message") as HTMLElement
+    message.textContent = error instanceof Error ? error.message : "No se pudo cargar la rutina."
+    loadError.hidden = false
   })
 </script>
