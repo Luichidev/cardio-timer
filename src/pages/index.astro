@@ -9,18 +9,18 @@ import Base from '../layouts/Base.astro'
 				<span class='pulse'></span>
 				<span class='brand-name mono'>CARDIO<span class='brand-accent'>TIMER</span></span>
 			</div>
-			<h1>Acceso administrador</h1>
-			<p class='sub'>Inicia sesión para crear y gestionar tus ejercicios.</p>
+			<h1 id='auth-title'>Iniciar sesión</h1>
+			<p class='sub' id='auth-subtitle'>Accede a tus rutinas de entrenamiento.</p>
 
-			<form id='login-form'>
+			<form id='auth-form'>
 				<div class='field'>
-					<label for='user'>Usuario</label>
-					<input class='input' id='user' name='user' autocomplete='username' placeholder='admin' required />
+					<label for='email'>Correo electrónico</label>
+					<input class='input' id='email' name='email' type='email' autocomplete='email' required />
 				</div>
 				<div class='field'>
 					<label for='pass'>Contraseña</label>
 					<div class='password-wrap'>
-						<input class='input password-input' id='pass' name='pass' type='password' autocomplete='current-password' placeholder='••••••••' required />
+						<input class='input password-input' id='pass' name='pass' type='password' autocomplete='current-password' minlength='6' required />
 						<button class='password-toggle' id='password-toggle' type='button' aria-label='Mostrar contraseña' title='Mostrar contraseña'>
 							<svg class='eye-icon' viewBox='0 0 24 24' aria-hidden='true'>
 								<path d='M2.5 12s3.5-6 9.5-6 9.5 6 9.5 6-3.5 6-9.5 6-9.5-6-9.5-6Z'></path>
@@ -29,9 +29,15 @@ import Base from '../layouts/Base.astro'
 						</button>
 					</div>
 				</div>
-				<p id='error' class='error' hidden>Usuario o contraseña incorrectos.</p>
-				<button class='btn btn-accent' type='submit' style='width:100%'>Entrar</button>
+				<div class='field' id='invite-field' hidden>
+					<label for='invitation-code'>Código de invitación</label>
+					<input class='input' id='invitation-code' name='invitation-code' autocomplete='off' />
+				</div>
+				<p id='auth-message' class='error' role='status' aria-live='polite' hidden></p>
+				<button class='btn btn-accent' id='auth-submit' type='submit' style='width:100%'>Iniciar sesión</button>
 			</form>
+			<button class='btn btn-ghost' id='forgot-password' type='button'>He olvidado mi contraseña</button>
+			<button class='btn btn-ghost' id='auth-mode-toggle' type='button'>Crear una cuenta</button>
 		</div>
 	</main>
 </Base>
@@ -141,6 +147,12 @@ import Base from '../layouts/Base.astro'
 		color: var(--danger);
 		font-size: 14px;
 	}
+	#auth-mode-toggle {
+		width: 100%;
+	}
+	#forgot-password {
+		width: 100%;
+	}
 	.hint {
 		color: var(--muted);
 		font-size: 12px;
@@ -151,16 +163,76 @@ import Base from '../layouts/Base.astro'
 </style>
 
 <script>
-	import { login, isLoggedIn } from '../scripts/store.js'
+	import { signIn, signUp, getCurrentUser, getSignupRequiresInvitation, requestPasswordReset } from '../scripts/store.js'
 
-	if (isLoggedIn()) {
-		window.location.href = '/admin'
+	const form = document.getElementById('auth-form') as HTMLFormElement
+	const message = document.getElementById('auth-message') as HTMLElement
+	const password = document.getElementById('pass') as HTMLInputElement
+	const email = document.getElementById('email') as HTMLInputElement
+	const authTitle = document.getElementById('auth-title') as HTMLElement
+	const authSubtitle = document.getElementById('auth-subtitle') as HTMLElement
+	const authSubmit = document.getElementById('auth-submit') as HTMLButtonElement
+	const authModeToggle = document.getElementById('auth-mode-toggle') as HTMLButtonElement
+	const forgotPassword = document.getElementById('forgot-password') as HTMLButtonElement
+	const inviteField = document.getElementById('invite-field') as HTMLElement
+	const invitationCode = document.getElementById('invitation-code') as HTMLInputElement
+	const passwordToggle = document.getElementById('password-toggle') as HTMLButtonElement
+	let mode: 'signin' | 'signup' = 'signin'
+	let invitationRequired = false
+
+	function showMessage(text: string, isError = true) {
+		message.textContent = text
+		message.style.color = isError ? 'var(--danger)' : 'var(--accent)'
+		message.hidden = false
 	}
 
-	const form = document.getElementById('login-form') as HTMLFormElement
-	const err = document.getElementById('error') as HTMLElement
-	const password = document.getElementById('pass') as HTMLInputElement
-	const passwordToggle = document.getElementById('password-toggle') as HTMLButtonElement
+	getCurrentUser()
+		.then((user) => {
+			if (user) window.location.href = '/admin'
+		})
+		.catch((error: unknown) => showMessage(error instanceof Error ? error.message : 'No se pudo comprobar la sesión.'))
+
+	authModeToggle.addEventListener('click', async () => {
+		if (mode === 'signin') {
+			try {
+				invitationRequired = await getSignupRequiresInvitation()
+			} catch (error) {
+				showMessage(error instanceof Error ? error.message : 'No se pudo comprobar la configuración de invitaciones.')
+				return
+			}
+			mode = 'signup'
+		} else {
+			mode = 'signin'
+			invitationRequired = false
+		}
+		const signingUp = mode === 'signup'
+		authTitle.textContent = signingUp ? 'Crear cuenta' : 'Iniciar sesión'
+		authSubtitle.textContent = signingUp
+			? 'Regístrate para guardar tus rutinas en tu cuenta.'
+			: 'Accede a tus rutinas de entrenamiento.'
+		authSubmit.textContent = signingUp ? 'Crear cuenta' : 'Iniciar sesión'
+		authModeToggle.textContent = signingUp ? 'Ya tengo una cuenta' : 'Crear una cuenta'
+		password.autocomplete = signingUp ? 'new-password' : 'current-password'
+		inviteField.hidden = !signingUp || !invitationRequired
+		invitationCode.required = signingUp && invitationRequired
+		forgotPassword.hidden = signingUp
+		message.hidden = true
+	})
+
+	forgotPassword.addEventListener('click', async () => {
+		message.hidden = true
+		try {
+			if (!email.value.trim()) {
+				email.focus()
+				showMessage('Escribe tu correo para enviarte el enlace de recuperación.')
+				return
+			}
+			await requestPasswordReset(email.value.trim())
+			showMessage('Si el correo está registrado, recibirás un enlace para restablecer la contraseña.', false)
+		} catch (error) {
+			showMessage(error instanceof Error ? error.message : 'No se pudo solicitar la recuperación.')
+		}
+	})
 
 	passwordToggle?.addEventListener('click', () => {
 		const isVisible = password.type === 'text'
@@ -169,14 +241,27 @@ import Base from '../layouts/Base.astro'
 		passwordToggle.setAttribute('title', isVisible ? 'Mostrar contraseña' : 'Ocultar contraseña')
 	})
 
-	form?.addEventListener('submit', (e) => {
+	form?.addEventListener('submit', async (e) => {
 		e.preventDefault()
-		const user = (document.getElementById('user') as HTMLInputElement).value
-		const pass = password.value
-		if (login(user, pass)) {
-			window.location.href = '/admin'
-		} else {
-			err.hidden = false
+		message.hidden = true
+		authSubmit.disabled = true
+		try {
+			if (mode === 'signup') {
+				const code = invitationRequired ? invitationCode.value : ''
+				const { session } = await signUp(email.value.trim(), password.value, code)
+				if (session) {
+					window.location.href = '/admin'
+				} else {
+					showMessage('Cuenta creada. Revisa tu correo para confirmar la dirección antes de iniciar sesión.', false)
+				}
+			} else {
+				await signIn(email.value.trim(), password.value)
+				window.location.href = '/admin'
+			}
+		} catch (error) {
+			showMessage(error instanceof Error ? error.message : 'No se pudo completar la autenticación.')
+		} finally {
+			authSubmit.disabled = false
 		}
 	})
 </script>
