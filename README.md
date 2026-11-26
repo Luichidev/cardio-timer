@@ -16,6 +16,7 @@
 - 📱 **Responsive** - Funciona perfectamente en cualquier dispositivo
 - 🎮 **Interactivo** - Experiencia de usuario fluida y dinámica
 - 💾 **Gestión de Estado** - Sistema de almacenamiento persistente para tus datos
+- 🗂️ **Varias rutinas** - Crea y administra rutinas independientes desde tu cuenta
 
 ---
 
@@ -105,6 +106,7 @@ La landing page te da acceso rápido a todas las funciones de la aplicación.
 - **URL**: `/admin`
 - **Acceso**: Sistema de login seguro
 - **Funcionalidades**: 
+  - Crear, seleccionar y eliminar rutinas
   - Crear nuevos ejercicios
   - Configurar duraciones y descansos
   - Gestionar rutinas de entrenamiento
