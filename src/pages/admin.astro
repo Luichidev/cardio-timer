@@ -10,6 +10,7 @@ import Base from '../layouts/Base.astro'
 				<span class='brand-name mono'>CARDIO<span class='brand-accent'>TIMER</span></span>
 			</div>
 			<div class='topbar-actions'>
+				<a class='btn btn-ghost' id='manage-users-link' href='/manage-users' hidden>Administrar usuarios</a>
 				<a class='btn btn-accent' id='start-all' href='/play'>▶ Empezar rutina</a>
 				<button class='btn btn-ghost' id='logout'>Salir</button>
 			</div>
@@ -17,6 +18,8 @@ import Base from '../layouts/Base.astro'
 	</header>
 
 	<main class='container main'>
+		<p class='status-error' id='app-error' role='alert' hidden></p>
+		<p class='status-success' id='app-status' role='status' hidden></p>
 		<div class='grid'>
 			<!-- Form column -->
 			<section>
@@ -27,7 +30,7 @@ import Base from '../layouts/Base.astro'
 						<input type='hidden' id='ex-id' />
 						<div class='field'>
 							<label for='title'>Nombre del ejercicio</label>
-							<input class='input' id='title' placeholder='Sentadillas' required />
+							<input class='input' id='title' maxlength='100' placeholder='Sentadillas' required />
 						</div>
 						<div class='row3'>
 							<div class='field'>
@@ -77,6 +80,14 @@ import Base from '../layouts/Base.astro'
 
 			<!-- List column -->
 			<section>
+				<div class='card import-card' id='local-import-card' hidden>
+					<h2>Rutinas guardadas en este navegador</h2>
+					<p class='sub'>Puedes copiarlas a tu cuenta de Supabase. Los datos locales originales se conservarán.</p>
+					<div class='routine-select-row'>
+						<button class='btn btn-accent' id='import-local-routines' type='button'>Importar rutinas</button>
+						<button class='btn btn-ghost' id='skip-local-import' type='button'>Empezar sin importar</button>
+					</div>
+				</div>
 				<div class='card routine-card'>
 					<h2>Mis rutinas</h2>
 					<div class='routine-select-row'>
@@ -378,12 +389,24 @@ import Base from '../layouts/Base.astro'
 		margin-top: 16px;
 		text-align: right;
 	}
+	.status-error {
+		margin-bottom: 16px;
+		color: var(--danger);
+	}
+	.status-success {
+		margin-bottom: 16px;
+		color: var(--accent);
+	}
+	.import-card {
+		margin-bottom: 20px;
+	}
+	.import-card .sub {
+		margin-bottom: 0;
+	}
 </style>
 
 <script>
-	import { requireAuth, logout, getExercises, getRoutines, getCurrentRoutine, createRoutine, selectRoutine, updateRoutine, deleteRoutine, addExercise, updateExercise, deleteExercise, moveExercise, parseMusic, fmt } from '../scripts/store.js'
-
-	if (!requireAuth()) throw new Error('redirect')
+	import { signOut, getCurrentUser, getCurrentProfile, getExercises, getRoutines, getCurrentRoutine, getLocalRoutinesForImport, importLocalRoutines, createRoutine, selectRoutine, updateRoutine, deleteRoutine, addExercise, updateExercise, deleteExercise, moveExercise, parseMusic, fmt } from '../scripts/store.js'
 
 	const $ = (id: string) => document.getElementById(id) as HTMLElement
 	const form = $('ex-form') as HTMLFormElement
@@ -403,24 +426,41 @@ import Base from '../layouts/Base.astro'
 	const routineRenameForm = $('routine-rename-form') as HTMLFormElement
 	const routineEditName = $('routine-edit-name') as HTMLInputElement
 	const deleteRoutineBtn = $('delete-routine') as HTMLButtonElement
+	const appError = $('app-error')
+	const appStatus = $('app-status')
+	const localImportCard = $('local-import-card')
+
+	function showError(error: unknown) {
+		const detail = error instanceof Error ? error.message : 'Error desconocido.'
+		appError.textContent = `No se pudo completar la operación: ${detail}`
+		appError.hidden = false
+	}
+
+	function runSafely(action: () => Promise<void>) {
+		appError.hidden = true
+		appStatus.hidden = true
+		void action().catch(showError)
+	}
 
 	// ---- Logout ----
 	$('logout').addEventListener('click', () => {
-		logout()
-		window.location.href = '/'
+		runSafely(async () => {
+			await signOut()
+			window.location.href = '/'
+		})
 	})
 
 	// ---- Render list ----
-	function render() {
-		const list = getExercises()
-		const routines = getRoutines()
-		const currentRoutine = getCurrentRoutine()
+	async function render(createIfMissing = true) {
+		const currentRoutine = await getCurrentRoutine(createIfMissing)
+		const routines = await getRoutines()
+		const list = currentRoutine ? await getExercises(currentRoutine.id) : []
 		routineSelect.innerHTML = routines
 			.map((routine) => `<option value="${escapeHtml(routine.id)}">${escapeHtml(routine.name)}</option>`)
 			.join('')
-		routineSelect.value = currentRoutine.id
-		if (document.activeElement !== routineEditName) routineEditName.value = currentRoutine.name
-		deleteRoutineBtn.disabled = routines.length <= 1
+		routineSelect.value = currentRoutine?.id || ''
+		if (document.activeElement !== routineEditName) routineEditName.value = currentRoutine?.name || ''
+		deleteRoutineBtn.disabled = !currentRoutine || routines.length <= 1
 		const ul = $('ex-list')
 		const empty = $('empty')
 		$('count-badge').textContent = `${list.length} ejercicio${list.length === 1 ? '' : 's'}`
@@ -469,20 +509,23 @@ import Base from '../layouts/Base.astro'
 		if (!btn) return
 		const id = btn.getAttribute('data-id')!
 		const act = btn.getAttribute('data-act')
-		if (act === 'del') {
-			if (confirm('¿Eliminar este ejercicio?')) deleteExercise(id)
-		} else if (act === 'up') {
-			moveExercise(id, -1)
-		} else if (act === 'down') {
-			moveExercise(id, 1)
-		} else if (act === 'edit') {
-			startEdit(id)
-		}
-		render()
+		runSafely(async () => {
+			const currentRoutine = await getCurrentRoutine()
+			if (act === 'del') {
+				if (confirm('¿Eliminar este ejercicio?')) await deleteExercise(id)
+			} else if (act === 'up') {
+				await moveExercise(id, -1, currentRoutine.id)
+			} else if (act === 'down') {
+				await moveExercise(id, 1, currentRoutine.id)
+			} else if (act === 'edit') {
+				await startEdit(id, currentRoutine.id)
+			}
+			await render()
+		})
 	})
 
-	function startEdit(id: string) {
-		const ex = getExercises().find((e) => e.id === id)
+	async function startEdit(id: string, routineId: string) {
+		const ex = (await getExercises(routineId)).find((e) => e.id === id)
 		if (!ex) return
 		idEl.value = ex.id
 		titleEl.value = ex.title
@@ -514,59 +557,90 @@ import Base from '../layouts/Base.astro'
 	cancelBtn.addEventListener('click', resetForm)
 
 	routineSelect.addEventListener('change', () => {
-		selectRoutine(routineSelect.value)
-		resetForm()
-		render()
+		runSafely(async () => {
+			if (!(await selectRoutine(routineSelect.value))) throw new Error('No se encontró esa rutina.')
+			resetForm()
+			await render()
+		})
 	})
 
 	routineRenameForm.addEventListener('submit', (e) => {
 		e.preventDefault()
-		if (!updateRoutine(getCurrentRoutine().id, routineEditName.value)) {
-			routineEditName.setCustomValidity('Escribe un nombre para la rutina.')
-			routineEditName.reportValidity()
-			return
-		}
-		routineEditName.setCustomValidity('')
-		routineEditName.value = getCurrentRoutine().name
-		render()
+		runSafely(async () => {
+			const currentRoutine = await getCurrentRoutine()
+			if (!(await updateRoutine(currentRoutine.id, routineEditName.value))) {
+				routineEditName.setCustomValidity('Escribe un nombre para la rutina.')
+				routineEditName.reportValidity()
+				return
+			}
+			routineEditName.setCustomValidity('')
+			routineEditName.value = (await getCurrentRoutine()).name
+			await render()
+		})
 	})
 	routineEditName.addEventListener('input', () => routineEditName.setCustomValidity(''))
 
 	routineForm.addEventListener('submit', (e) => {
 		e.preventDefault()
-		const name = routineName.value.trim()
-		if (!name) return
-		createRoutine(name)
-		routineForm.reset()
-		resetForm()
-		render()
+		runSafely(async () => {
+			const name = routineName.value.trim()
+			if (!name) return
+			await createRoutine(name)
+			localImportCard.hidden = true
+			routineForm.reset()
+			resetForm()
+			await render()
+		})
 	})
 
 	deleteRoutineBtn.addEventListener('click', () => {
-		const routine = getCurrentRoutine()
-		if (!confirm(`¿Eliminar la rutina "${routine.name}" y todos sus ejercicios?`)) return
-		deleteRoutine(routine.id)
-		resetForm()
-		render()
+		runSafely(async () => {
+			const routine = await getCurrentRoutine()
+			if (!confirm(`¿Eliminar la rutina "${routine.name}" y todos sus ejercicios?`)) return
+			if (!(await deleteRoutine(routine.id))) throw new Error('No se pudo eliminar esa rutina.')
+			resetForm()
+			await render()
+		})
+	})
+
+	$('import-local-routines').addEventListener('click', () => {
+		runSafely(async () => {
+			const count = await importLocalRoutines()
+			localImportCard.hidden = true
+			appStatus.textContent = `Se importaron ${count} rutinas y sus ejercicios a Supabase.`
+			appStatus.hidden = false
+			await render(false)
+		})
+	})
+
+	$('skip-local-import').addEventListener('click', () => {
+		runSafely(async () => {
+			await createRoutine('Mi rutina')
+			localImportCard.hidden = true
+			await render()
+		})
 	})
 
 	// ---- Submit ----
 	form.addEventListener('submit', (e) => {
 		e.preventDefault()
-		const data = {
-			title: titleEl.value.trim() || 'Ejercicio',
-			time: Math.max(1, Number(timeEl.value) || 0),
-			timeRest: Math.max(0, Number(restEl.value) || 0),
-			timeStart: Math.max(0, Number(startEl.value) || 0),
-			music: musicEl.value.trim()
-		}
-		if (idEl.value) {
-			updateExercise(idEl.value, data)
-		} else {
-			addExercise(data)
-		}
-		resetForm()
-		render()
+		runSafely(async () => {
+			const currentRoutine = await getCurrentRoutine()
+			const data = {
+				title: titleEl.value.trim() || 'Ejercicio',
+				time: Math.max(1, Number(timeEl.value) || 0),
+				timeRest: Math.max(0, Number(restEl.value) || 0),
+				timeStart: Math.max(0, Number(startEl.value) || 0),
+				music: musicEl.value.trim()
+			}
+			if (idEl.value) {
+				await updateExercise(idEl.value, data)
+			} else {
+				await addExercise(data, currentRoutine.id)
+			}
+			resetForm()
+			await render()
+		})
 	})
 
 	// ---- Music status ----
@@ -626,7 +700,28 @@ import Base from '../layouts/Base.astro'
 	;[titleEl, timeEl, restEl, startEl].forEach((el) => el.addEventListener('input', updatePreview))
 
 	// init
-	render()
+	runSafely(async () => {
+		const user = await getCurrentUser()
+		if (!user) {
+			window.location.href = '/'
+			return
+		}
+		const profile = await getCurrentProfile()
+		if (!profile.is_active) {
+			await signOut()
+			window.location.href = '/'
+			return
+		}
+		if (profile.role === 'admin') $('manage-users-link').hidden = false
+		const localRoutines = getLocalRoutinesForImport()
+		const routines = await getRoutines()
+		if (!routines.length && localRoutines.length) {
+			localImportCard.hidden = false
+			await render(false)
+		} else {
+			await render()
+		}
+	})
 	updatePreview()
 	updateMusicStatus()
 </script>
